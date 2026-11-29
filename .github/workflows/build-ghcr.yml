@@ -48,15 +48,29 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # SWR 登录独立成一步且允许失败：凭据过期时不影响 GHCR 构建
-      - name: Login to Huawei Cloud SWR
-        id: swr_login
+      # 用原生 docker login 判断 SWR 是否可用，结果写入 output
+      - name: Check SWR login
+        id: swr
         continue-on-error: true
-        uses: docker/login-action@v3
-        with:
-          registry: swr.cn-east-3.myhuaweicloud.com
-          username: cn-east-3@${{ secrets.SWR_AK }}
-          password: ${{ secrets.SWR_LOGIN_KEY }}
+        env:
+          SWR_AK: ${{ secrets.SWR_AK }}
+          SWR_LOGIN_KEY: ${{ secrets.SWR_LOGIN_KEY }}
+        run: |
+          set -o pipefail
+          if [ -z "$SWR_AK" ] || [ -z "$SWR_LOGIN_KEY" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::SWR secrets 未配置，跳过 SWR 推送"
+            exit 0
+          fi
+          if echo "$SWR_LOGIN_KEY" | docker login swr.cn-east-3.myhuaweicloud.com \
+               -u "cn-east-3@$SWR_AK" --password-stdin 2>&1 | tee /tmp/swr-login.log | grep -q "Login Succeeded"; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "✅ SWR 登录成功"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::SWR 登录失败，将只推送到 GHCR"
+            cat /tmp/swr-login.log
+          fi
 
       - name: Build and push to GHCR
         uses: docker/build-push-action@v5
@@ -73,7 +87,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Push to Huawei SWR
-        if: steps.swr_login.outcome == 'success'
+        if: steps.swr.outputs.available == 'true'
         run: |
           set -e
           SRC="ghcr.io/${{ steps.lc.outputs.owner }}/moontvplus:latest"
@@ -87,5 +101,5 @@ jobs:
           echo "✅ 已推送到 SWR"
 
       - name: SWR skipped notice
-        if: steps.swr_login.outcome != 'success'
-        run: echo "⚠️ SWR 登录失败（凭据可能已过期），已跳过 SWR 推送，GHCR 构建不受影响"
+        if: steps.swr.outputs.available != 'true'
+        run: echo "⚠️ 已跳过 SWR 推送（凭据不可用），GHCR 镜像构建正常"

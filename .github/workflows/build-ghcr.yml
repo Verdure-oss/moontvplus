@@ -1,9 +1,9 @@
 name: Build and Push to GHCR + SWR
 
 # 专为 fork 部署构建：构建 linux/amd64 镜像
-# 同时推送到两个仓库：
-#   - GHCR（备份，公开可拉）
-#   - 华为云 SWR（服务器内网秒拉，主用）
+# 推送到两个仓库：
+#   - GHCR（主用，公开可拉）
+#   - 华为云 SWR（可选，内网加速；凭据失效时自动跳过，不阻塞构建）
 on:
   workflow_dispatch:
     inputs:
@@ -48,7 +48,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # SWR 登录独立成一步且允许失败：凭据过期时不影响 GHCR 构建
       - name: Login to Huawei Cloud SWR
+        id: swr_login
+        continue-on-error: true
         uses: docker/login-action@v3
         with:
           registry: swr.cn-east-3.myhuaweicloud.com
@@ -70,6 +73,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Push to Huawei SWR
+        if: steps.swr_login.outcome == 'success'
         run: |
           set -e
           SRC="ghcr.io/${{ steps.lc.outputs.owner }}/moontvplus:latest"
@@ -80,4 +84,8 @@ jobs:
           docker tag "$SRC" "$DST:$VER"
           docker push "$DST:latest"
           docker push "$DST:$VER"
-          echo "✅ 已推送到 SWR：$DST:latest 和 $DST:$VER"
+          echo "✅ 已推送到 SWR"
+
+      - name: SWR skipped notice
+        if: steps.swr_login.outcome != 'success'
+        run: echo "⚠️ SWR 登录失败（凭据可能已过期），已跳过 SWR 推送，GHCR 构建不受影响"

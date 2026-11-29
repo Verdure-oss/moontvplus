@@ -453,30 +453,14 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
         from === 'tmdb' ||
         (isAggregate && !actualSource && !actualId)
       ) {
-        // 检测当前是否在 play 页面
-        const isCurrentlyOnPlayPage =
-          typeof window !== 'undefined' && window.location.pathname === '/play';
-
-        let url = appendSpecialSourceParam(
-          `/play?title=${encodeURIComponent(actualTitle.trim())}${
-            actualYear ? `&year=${actualYear}` : ''
-          }${actualSearchType ? `&stype=${actualSearchType}` : ''}${
-            isAggregate ? '&prefer=true' : ''
-          }${
-            actualQuery
-              ? `&stitle=${encodeURIComponent(actualQuery.trim())}`
-              : ''
-          }`
-        );
-
-        if (isCurrentlyOnPlayPage) {
-          // 在 play 页面内，添加 _reload 参数强制刷新
-          url += `&_reload=${Date.now()}`;
-          window.location.href = url;
-        } else {
-          // 不在 play 页面，正常跳转
-          router.push(url);
-        }
+        // 聚合结果 / 豆瓣 / TMDB 来源：先进独立详情页（TMDB 元信息 + 源列表 + 播放按钮），
+        // 由用户在详情页决定播放哪个源，详情页也提供「自动选择最优源」。
+        const detailParams = new URLSearchParams();
+        detailParams.set('title', actualTitle.trim());
+        if (actualYear) detailParams.set('year', actualYear);
+        if (actualSearchType) detailParams.set('type', actualSearchType);
+        if (actualQuery) detailParams.set('stitle', actualQuery.trim());
+        router.push(appendSpecialSourceParam(`/detail?${detailParams.toString()}`));
       } else if (actualSource && actualId) {
         // 短剧走竖屏沉浸播放页，其余走普通播放页（本地设置可禁用竖屏模式；观影室内也禁用）
         const playPath =
@@ -550,18 +534,16 @@ const VideoCard = forwardRef<VideoCardHandle, VideoCardProps>(
         from === 'tmdb' ||
         (isAggregate && !actualSource && !actualId)
       ) {
-        const url = appendSpecialSourceParam(
-          `/play?title=${encodeURIComponent(actualTitle.trim())}${
-            actualYear ? `&year=${actualYear}` : ''
-          }${actualSearchType ? `&stype=${actualSearchType}` : ''}${
-            isAggregate ? '&prefer=true' : ''
-          }${
-            actualQuery
-              ? `&stitle=${encodeURIComponent(actualQuery.trim())}`
-              : ''
-          }`
+        // 新标签页打开详情页
+        const detailParams = new URLSearchParams();
+        detailParams.set('title', actualTitle.trim());
+        if (actualYear) detailParams.set('year', actualYear);
+        if (actualSearchType) detailParams.set('type', actualSearchType);
+        if (actualQuery) detailParams.set('stitle', actualQuery.trim());
+        window.open(
+          appendSpecialSourceParam(`/detail?${detailParams.toString()}`),
+          '_blank'
         );
-        window.open(url, '_blank');
       } else if (actualSource && actualId) {
         const url = appendSpecialSourceParam(
           `${

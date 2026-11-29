@@ -91,9 +91,9 @@ export default function BannerCarousel({
     return `banner_trending_cache_${source}`;
   };
 
-  // 跳转到播放页面
+  // 跳转到详情页（TMDB 元信息 + 源列表 + 播放按钮）
   const handlePlay = (title: string) => {
-    router.push(`/play?title=${encodeURIComponent(title)}`);
+    router.push(`/detail?title=${encodeURIComponent(title)}`);
   };
 
   // 切换音量

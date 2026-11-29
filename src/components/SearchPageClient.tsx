@@ -893,11 +893,12 @@ export function SearchPageClient({ searchBase = '/search' }: { searchBase?: stri
     const preferParam = params.isAggregate ? '&prefer=true' : '';
 
     if (params.isAggregate || !params.source || !params.id) {
-      return appendSpecialSourceParam(
-        `/play?title=${encodeURIComponent(
-          params.title.trim()
-        )}${yearParam}${typeParam}${preferParam}${queryParam}`
-      );
+      // 聚合结果：先进详情页，由用户在详情页选择源（或自动优选）
+      const dParams = new URLSearchParams({ title: params.title.trim() });
+      if (params.year && params.year !== 'unknown') dParams.set('year', params.year);
+      if (params.type) dParams.set('type', params.type);
+      if (params.query) dParams.set('stitle', params.query.trim());
+      return appendSpecialSourceParam(`/detail?${dParams.toString()}`);
     }
 
     return appendSpecialSourceParam(

@@ -9721,6 +9721,95 @@ function PlayPageClient() {
                 });
               },
             }] : []),
+            // 实时网速显示（拖进度条时也能看到当前下载速度）
+            {
+              position: 'right',
+              index: 20,
+              html: '<span class="mtv-netspeed" style="font-size:12px;font-variant-numeric:tabular-nums;opacity:0.9;white-space:nowrap;">-- KB/s</span>',
+              tooltip: '当前下载速度',
+              style: {
+                color: '#fff',
+                pointerEvents: 'none',
+              },
+              mounted: function ($el: HTMLElement) {
+                const label = $el.querySelector('.mtv-netspeed') as
+                  | HTMLElement
+                  | null;
+                if (!label) return;
+
+                let smooth = 0;
+                let timer: ReturnType<typeof setInterval> | null = null;
+                let lastTotal = 0;
+                let lastTs = performance.now();
+
+                const format = (bps: number) => {
+                  if (!isFinite(bps) || bps <= 0) return '-- KB/s';
+                  if (bps >= 1024 * 1024)
+                    return `${(bps / 1024 / 1024).toFixed(2)} MB/s`;
+                  return `${(bps / 1024).toFixed(0)} KB/s`;
+                };
+
+                // 从 hls.js 的 fragment 缓存统计真实字节增量；无 hls 时用 buffer 增长估算
+                const readTotalLoaded = (): number => {
+                  const art = artPlayerRef.current;
+                  if (!art) return 0;
+                  const video = art.video as HTMLVideoElement | undefined;
+                  const hls = (video as any)?.hls;
+                  let total = 0;
+
+                  // 1) hls.js：累加各 level 已加载 fragment 的字节
+                  if (hls && hls.levels) {
+                    for (const level of hls.levels) {
+                      const frags = level.details?.fragments;
+                      if (!frags) continue;
+                      for (const f of frags) {
+                        if (f && f.stats && typeof f.stats.total === 'number') {
+                          total += f.stats.total;
+                        }
+                      }
+                    }
+                  }
+
+                  // 2) 兜底：用 video.buffered 总时长 × 平均码率近似
+                  if (total === 0 && video) {
+                    try {
+                      const b = video.buffered;
+                      let sec = 0;
+                      for (let i = 0; i < b.length; i++) {
+                        sec += b.end(i) - b.start(i);
+                      }
+                      total = sec * 256 * 1024; // 按 2Mbps ≈ 256KB/s 粗估
+                    } catch (_) {
+                      // ignore
+                    }
+                  }
+                  return total;
+                };
+
+                const tick = () => {
+                  const now = performance.now();
+                  const dt = (now - lastTs) / 1000;
+                  if (dt <= 0) return;
+                  const total = readTotalLoaded();
+                  if (lastTotal > 0 && total > lastTotal) {
+                    const inst = (total - lastTotal) / dt;
+                    smooth = smooth > 0 ? smooth * 0.65 + inst * 0.35 : inst;
+                    label.textContent = format(smooth);
+                  } else if (smooth > 0) {
+                    // 缓冲已满时保持显示上一档速度，避免闪成 0
+                    label.textContent = format(smooth);
+                  }
+                  lastTotal = total;
+                  lastTs = now;
+                };
+
+                timer = setInterval(tick, 1000);
+                artPlayerRef.current?.on('destroy', () => {
+                  if (timer) clearInterval(timer);
+                  timer = null;
+                });
+              },
+            },
           ],
         });
 

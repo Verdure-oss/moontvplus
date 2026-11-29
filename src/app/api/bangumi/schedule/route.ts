@@ -118,7 +118,18 @@ export async function GET() {
         baseUrl: config.SiteConfig.BangumiApiBaseUrl,
         proxy: config.SiteConfig.BangumiProxy,
       }),
-      fetchLiveChart(season, year, config.SiteConfig.LiveChartProxy),
+      // LiveChart 对机房 IP 会返回 Cloudflare 403 挑战页。
+      // 这里降级为「可选」：拿不到精确放送时间时仍用 Bangumi 日历出数据，
+      // 只是当天条目会落到 unknown（显示为「时间待定」），而不是整个时刻表报错。
+      fetchLiveChart(season, year, config.SiteConfig.LiveChartProxy).catch(
+        (err) => {
+          console.warn(
+            '[Bangumi 时刻表] LiveChart 不可用，降级为仅使用 Bangumi 日历数据:',
+            err instanceof Error ? err.message : err
+          );
+          return '';
+        }
+      ),
     ]);
 
     if (!calendarRes.ok) {
@@ -129,7 +140,8 @@ export async function GET() {
     }
 
     const calendar: RawCalendarItem[] = (await calendarRes.json()) as RawCalendarItem[];
-    const cards = parseLiveChart(html);
+    // html 为空串表示 LiveChart 降级，parseLiveChart 会返回空列表
+    const cards = html ? parseLiveChart(html) : [];
     const idx = indexCards(cards);
 
     const flat = toFlatCalendarItems(calendar as RawCalendarWeek[]);

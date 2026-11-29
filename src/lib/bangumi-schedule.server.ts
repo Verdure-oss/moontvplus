@@ -80,7 +80,9 @@ export async function fetchLiveChart(
   proxy?: string
 ): Promise<string> {
   const url = seasonUrl(season, year);
-  const attempts = 3;
+  // LiveChart 前置 Cloudflare 挑战，机房 IP 基本是 403 硬拒。
+  // 重试 3 次会让时刻表接口白等 ~45s，改成单次尝试，失败直接抛错交给上层降级。
+  const attempts = 1;
   let lastError: unknown;
 
   const useNativeFetch = isCloudflareEnvironment();
@@ -92,7 +94,7 @@ export async function fetchLiveChart(
           headers: {
             'User-Agent': LIVE_CHART_UA,
           },
-          signal: AbortSignal.timeout(15000),
+          signal: AbortSignal.timeout(8000),
         });
         if (!res.ok) {
           throw new Error(`LiveChart 请求失败: ${res.status}`);
@@ -104,7 +106,7 @@ export async function fetchLiveChart(
         headers: {
           'User-Agent': LIVE_CHART_UA,
         },
-        signal: AbortSignal.timeout(proxy ? 30000 : 15000),
+        signal: AbortSignal.timeout(proxy ? 20000 : 8000),
       };
       const res = await safeFetch(url, fetchOptions, proxy);
       if (!res.ok) {

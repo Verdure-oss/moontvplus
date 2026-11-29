@@ -7090,49 +7090,93 @@ function PlayPageClient() {
       return match ? match[1] : null;
     };
 
+    // 提取「基础片名」：去掉弹幕库自带的年份、类型括号与来源后缀
+    // 例："狂飙(2023)【电视剧】from iqiyi" -> "狂飙"
+    //     "流浪地球2(2023)【电影】from tencent" -> "流浪地球2"
+    const extractBaseTitle = (rawTitle: string): string => {
+      let t = String(rawTitle || '');
+      // 去掉 from xxx 后缀
+      t = t.replace(/\s*from\s+\S+.*$/i, '');
+      // 去掉 【...】 中文方括号内容（可能多次出现）
+      t = t.replace(/【[^】]*】/g, '');
+      // 去掉 (...)、（...） 圆括号内容
+      t = t.replace(/[（(][^）)]*[）)]/g, '');
+      // 去掉残留的尾部连接符
+      t = t.replace(/[\s\-_:：·]+$/g, '');
+      return normalizeTitle(t);
+    };
+
     const normalizedVideoTitle = normalizeTitle(videoTitle);
+    const videoBaseTitle = extractBaseTitle(videoTitle);
 
-    // 第一步：尝试同时匹配年份和标题
+    // 匹配等级：数值越大越精确
+    // 5 = 原始标题完全一致
+    // 4 = 基础片名完全一致（最常用，可解决「狂飙」vs「狂飙(2023)【电视剧】from iqiyi」）
+    // 3 = 基础片名互相包含（如「狂飙」包含于「纳斯卡：全速狂飙」）
+    const levelOf = (anime: DanmakuAnime): number => {
+      const rawAnimeTitle = normalizeTitle(anime.animeTitle);
+      const baseAnimeTitle = extractBaseTitle(anime.animeTitle);
+
+      if (rawAnimeTitle === normalizedVideoTitle) return 5;
+      if (baseAnimeTitle && baseAnimeTitle === videoBaseTitle) return 4;
+
+      // 包含匹配仅在片名有一定长度时启用，避免单字误命中
+      if (
+        baseAnimeTitle &&
+        videoBaseTitle &&
+        videoBaseTitle.length >= 2 &&
+        (baseAnimeTitle.includes(videoBaseTitle) ||
+          videoBaseTitle.includes(baseAnimeTitle))
+      ) {
+        return 3;
+      }
+      return 0;
+    };
+
+    const candidates = animes
+      .map((anime) => ({
+        anime,
+        level: levelOf(anime),
+        year: extractYear(anime.startDate),
+      }))
+      .filter((item) => item.level > 0);
+
+    if (candidates.length === 0) {
+      // 标题完全无法模糊命中，降级为按年份筛选
+      if (videoYear) {
+        const yearMatches = animes.filter(
+          (anime) => extractYear(anime.startDate) === videoYear
+        );
+        if (yearMatches.length > 0) {
+          console.log(
+            `[弹幕匹配] 标题未命中，按年份匹配到 ${yearMatches.length} 个源`
+          );
+          return yearMatches;
+        }
+      }
+      // 都没有匹配，返回所有源（保留原有行为，交由用户选择）
+      console.log('[弹幕匹配] 未找到匹配，返回所有源');
+      return animes;
+    }
+
+    const maxLevel = Math.max(...candidates.map((item) => item.level));
+    const topCandidates = candidates.filter((item) => item.level === maxLevel);
+
+    // 同等级内优先年份一致的
     if (videoYear) {
-      const exactMatches = animes.filter((anime) => {
-        const animeYear = extractYear(anime.startDate);
-        const normalizedAnimeTitle = normalizeTitle(anime.animeTitle);
-        return animeYear === videoYear && normalizedAnimeTitle === normalizedVideoTitle;
-      });
-
-      if (exactMatches.length > 0) {
-        console.log(`[弹幕匹配] 找到 ${exactMatches.length} 个年份和标题完全匹配的源`);
-        return exactMatches;
+      const withYear = topCandidates.filter((item) => item.year === videoYear);
+      if (withYear.length > 0) {
+        console.log(
+          `[弹幕匹配] 等级 ${maxLevel} + 年份 ${videoYear} 命中 ${withYear.length} 个源`
+        );
+        return withYear.map((item) => item.anime);
       }
     }
 
-    // 第二步：如果没有完全匹配，尝试只匹配标题
-    const titleMatches = animes.filter((anime) => {
-      const normalizedAnimeTitle = normalizeTitle(anime.animeTitle);
-      return normalizedAnimeTitle === normalizedVideoTitle;
-    });
-
-    if (titleMatches.length > 0) {
-      console.log(`[弹幕匹配] 找到 ${titleMatches.length} 个标题完全匹配的源`);
-      return titleMatches;
-    }
-
-    // 第三步：如果只匹配年份
-    if (videoYear) {
-      const yearMatches = animes.filter((anime) => {
-        const animeYear = extractYear(anime.startDate);
-        return animeYear === videoYear;
-      });
-
-      if (yearMatches.length > 0) {
-        console.log(`[弹幕匹配] 找到 ${yearMatches.length} 个年份匹配的源`);
-        return yearMatches;
-      }
-    }
-
-    // 如果都没有匹配，返回所有源
-    console.log('[弹幕匹配] 未找到精确匹配，返回所有源');
-    return animes;
+    console.log(
+      `[弹幕匹配] 等级 ${maxLevel} 命中 ${topCandidates.length} 个源`
+    );
+    return topCandidates.map((item) => item.anime);
   };
 
   // 匹配弹幕集数：优先根据集数标题中的数字匹配，降级到索引匹配

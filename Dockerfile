@@ -26,6 +26,7 @@ COPY . .
 ENV DOCKER_ENV=true
 
 # 生成生产构建
+ENV NODE_OPTIONS="--max-old-space-size=3072"
 RUN pnpm run build
 
 # 使用 pnpm deploy 提取生产依赖到独立目录

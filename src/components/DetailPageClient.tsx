@@ -155,19 +155,44 @@ export function DetailPageClient() {
         return;
       }
 
-      // 按片名做一次轻量过滤：保留标题相似的结果，避免大量无关项
+      // 严格匹配片名：只保留「完全相同」或「去掉副标题后完全相同」的结果，
+      // 避免「狂飙」匹配到「狂飙的蜗牛」「GT赛车：极速狂飙」等同名不同片的条目。
       const norm = (s: string) =>
         String(s || '')
           .replace(/\s+/g, '')
           .replace(/[（(][^）)]*[）)]/g, '')
           .replace(/【[^】]*】/g, '')
+          .replace(/[:：\-—_·]/g, '')
           .toLowerCase();
+      // 去掉副标题：「狂飙之风起云涌」→「狂飙」只在主标题完全一致时才算
+      const mainTitle = (s: string) => {
+        const n = norm(s);
+        // 用冒号/破折号切分后的第一段作为主标题
+        return n.split(/[：:]/)[0];
+      };
       const target = norm(title);
-      const filtered = results.filter((r) => {
+      const targetMain = mainTitle(title);
+
+      let filtered = results.filter((r) => {
         const t = norm(r.title || '');
         if (!t) return false;
-        return t === target || t.includes(target) || target.includes(t);
+        // 完全一致
+        if (t === target) return true;
+        // 主标题一致（处理「狂飙 2023」「狂飙(国粤双语)」这类）
+        if (targetMain.length >= 2 && mainTitle(r.title || '') === targetMain) {
+          return true;
+        }
+        return false;
       });
+
+      // 若严格匹配为空，退回「标题以片名开头」的宽松匹配
+      if (filtered.length === 0) {
+        filtered = results.filter((r) => {
+          const t = norm(r.title || '');
+          return t.startsWith(target) || target.startsWith(t);
+        });
+      }
+
       const pool = filtered.length > 0 ? filtered : results;
 
       // 同一个 source+id 去重
@@ -186,18 +211,27 @@ export function DetailPageClient() {
         });
       }
 
+      // 优先测速前 N 个（按源权重排序），避免源太多时测速耗时过长。
+      // 其余源仍会展示，状态保持 idle，用户可直接点击播放。
+      const MAX_PROBE = 24;
+      const ranked = [...probes].sort(
+        (a, b) => (b.result.weight ?? 0) - (a.result.weight ?? 0)
+      );
+      const toProbe = ranked.slice(0, MAX_PROBE);
+
       setSources(probes);
       setLoading(false);
 
       // 并发测速（限流）
       let cursor = 0;
+      const queue = toProbe;
       const workers = Array.from(
-        { length: Math.min(SPEED_TEST_CONCURRENCY, probes.length) },
+        { length: Math.min(SPEED_TEST_CONCURRENCY, queue.length) },
         async () => {
-          while (cursor < probes.length) {
+          while (cursor < queue.length) {
             if (controller.signal.aborted) return;
             const index = cursor++;
-            const probe = probes[index];
+            const probe = queue[index];
             setSources((prev) =>
               prev.map((p) =>
                 p.key === probe.key ? { ...p, status: 'testing' } : p

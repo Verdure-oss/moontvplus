@@ -56,21 +56,31 @@ jobs:
           SWR_AK: ${{ secrets.SWR_AK }}
           SWR_LOGIN_KEY: ${{ secrets.SWR_LOGIN_KEY }}
         run: |
-          set -o pipefail
+          echo "available=false" >> "$GITHUB_OUTPUT"
           if [ -z "$SWR_AK" ] || [ -z "$SWR_LOGIN_KEY" ]; then
-            echo "available=false" >> "$GITHUB_OUTPUT"
             echo "::warning::SWR secrets 未配置，跳过 SWR 推送"
             exit 0
           fi
-          if echo "$SWR_LOGIN_KEY" | docker login swr.cn-east-3.myhuaweicloud.com \
-               -u "cn-east-3@$SWR_AK" --password-stdin 2>&1 | tee /tmp/swr-login.log | grep -q "Login Succeeded"; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-            echo "✅ SWR 登录成功"
+
+          set +e
+          echo "$SWR_LOGIN_KEY" | docker login swr.cn-east-3.myhuaweicloud.com \
+            -u "cn-east-3@$SWR_AK" --password-stdin > /tmp/swr-login.log 2>&1
+          RC=$?
+          set -e
+
+          echo "docker login 退出码: $RC"
+          cat /tmp/swr-login.log
+
+          if [ "$RC" -eq 0 ] && grep -q "Login Succeeded" /tmp/swr-login.log; then
+            # 覆盖为 true
+            sed -i 's/^available=false$/available=true/' "$GITHUB_OUTPUT"
+            echo "✅ SWR 登录成功，将推送镜像"
           else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::SWR 登录失败，将只推送到 GHCR"
-            cat /tmp/swr-login.log
+            echo "::warning::SWR 登录失败，本次只推送到 GHCR"
           fi
+
+      - name: Show SWR decision
+        run: echo "SWR available = ${{ steps.swr.outputs.available }}"
 
       - name: Build and push to GHCR
         uses: docker/build-push-action@v5

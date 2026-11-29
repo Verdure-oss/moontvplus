@@ -765,6 +765,12 @@ function PlayPageClient() {
     danmakuSettingsRef.current = danmakuSettings;
   }, [danmakuSettings]);
 
+  // 弹幕加粗：通过 body 的 data 属性驱动全局 CSS，切集/重开播放器都不会丢
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    document.body.dataset.danmakuBold = String(!!danmakuSettings.bold);
+  }, [danmakuSettings.bold]);
+
   // 初始化弹幕模块（清理过期缓存）
   useEffect(() => {
     initDanmakuModule();
@@ -8846,6 +8852,26 @@ function PlayPageClient() {
                   setShowDanmakuFilterSettings(true);
                 }
                 return '打开设置';
+              },
+            },
+            // 弹幕加粗开关
+            {
+              name: '弹幕加粗',
+              html: '弹幕加粗',
+              icon: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7 4h6.5a4 4 0 0 1 0 8H7V4zm0 8h7.5a4 4 0 0 1 0 8H7v-8z" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/></svg>',
+              switch: !!danmakuSettings.bold,
+              onSwitch: function (item: any) {
+                const newVal = !item.switch;
+                const next = { ...danmakuSettingsRef.current, bold: newVal };
+                danmakuSettingsRef.current = next;
+                setDanmakuSettings(next);
+                saveDanmakuSettings(next);
+                try {
+                  artPlayerRef.current?.storage?.set('danmaku_settings', next);
+                } catch (_) {
+                  // ignore
+                }
+                return newVal;
               },
             },
             // 热力图开关（仅在未禁用时显示）

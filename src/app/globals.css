@@ -1222,3 +1222,14 @@ html[data-loading-style='grid'] .mtv-err-box {
     transform: scale(0.85);
   }
 }
+
+/* ============ 弹幕加粗（用户设置） ============
+ * artplayer-plugin-danmuku 把 font-weight: normal 写成了行内样式，
+ * 这里用 !important 覆盖，通过 body 上的 data 属性切换。
+ */
+body[data-danmaku-bold='true'] .art-danmuku,
+body[data-danmaku-bold='true'] .art-danmuku div,
+body[data-danmaku-bold='true'] .art-danmuku span {
+  font-weight: 700 !important;
+  -webkit-text-stroke: 0.4px currentColor;
+}

@@ -270,6 +270,7 @@ export const DEFAULT_DANMAKU_SETTINGS: DanmakuSettings = {
   enabled: true,
   opacity: 1,
   fontSize: 25,
+  bold: false,
   speed: 5,
   marginTop: 10,
   marginBottom: '50%',

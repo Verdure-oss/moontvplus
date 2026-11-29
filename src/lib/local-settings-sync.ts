@@ -48,6 +48,8 @@ export const LOCAL_SETTINGS_KEYS: string[] = [
   'disableAutoLoadDanmaku',
   'danmakuMaxCount',
   'danmaku_heatmap_disabled',
+  // 弹幕样式设置（字体大小/透明度/速度/加粗等），随账号同步到其他设备
+  'danmaku_settings',
   'homeBannerEnabled',
   'homeBannerHeightScale',
   'homeContinueWatchingEnabled',

@@ -50,6 +50,7 @@ export interface DanmakuSettings {
   enabled: boolean; // 是否开启弹幕
   opacity: number; // 不透明度 (0-1)
   fontSize: number; // 字体大小
+  bold: boolean; // 弹幕文字加粗
   speed: number; // 弹幕速度 (5-20)
   marginTop: number; // 顶部边距
   marginBottom: number | string; // 底部边距（数字或百分比字符串如"50%"）

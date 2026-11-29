@@ -1,0 +1,60 @@
+name: Build and Push to GHCR
+
+# 专为 fork 部署构建：仅构建 linux/amd64，推送镜像到本仓库的 GHCR
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Docker 标签'
+        required: false
+        default: 'latest'
+        type: string
+  push:
+    branches: [ main ]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set lowercase owner
+        id: lc
+        run: echo "owner=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Read version
+        id: version
+        run: echo "version=v$(tr -d '[:space:]' < VERSION.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/${{ steps.lc.outputs.owner }}/moontvplus:latest
+            ghcr.io/${{ steps.lc.outputs.owner }}/moontvplus:${{ steps.version.outputs.version }}
+            ghcr.io/${{ steps.lc.outputs.owner }}/moontvplus:${{ github.event.inputs.tag || format('build-{0}', github.run_number) }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

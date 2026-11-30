@@ -3306,6 +3306,16 @@ function PlayPageClient() {
       return;
     }
 
+    // 网盘播放走 /api/netdisk/*/proxy，返回 video/mp4 单文件流而非 HLS 清单。
+    // hls.js 无法解析 mp4，探测必然失败并产生 manifestLoadError 噪音，直接跳过。
+    if (
+      episodeUrl.includes('/api/netdisk/') ||
+      isNetdiskSource(currentSource)
+    ) {
+      setCurrentSourceVideoInfo(null);
+      return;
+    }
+
     // 简单的正则或者后缀判断，如果明确不是 m3u8 (比如 mp4)，则不走 m3u8 代理
     const isM3u8 = episodeUrl.toLowerCase().includes('.m3u') || !episodeUrl.toLowerCase().match(/\.(mp4|flv|webm|mkv|avi|mov)(\?.*)?$/);
 
@@ -8168,6 +8178,15 @@ function PlayPageClient() {
       if (!url) return undefined;
       // 单文件直链（mkv/mp4 等，mediaType=file）：走原生播放，勿强声明 m3u8
       if (videoMediaTypeRef.current === 'file') return undefined;
+      // 网盘（夸克/UC/百度等）代理返回的是 video/mp4 单文件流，不是 HLS。
+      // 若不在此处拦截，Artplayer 会按 HLS 处理并报 manifestLoadError，
+      // 导致画面卡在「视频加载中」。
+      if (
+        url.includes('/api/netdisk/') ||
+        isNetdiskSource(detailRef.current?.source)
+      ) {
+        return undefined;
+      }
       // 如果 URL 路径中已包含 .m3u8 扩展名，Artplayer 可自动检测，无需显式设置
       const urlPath = url.split('?')[0];
       if (urlPath.includes('.m3u8')) return undefined;
